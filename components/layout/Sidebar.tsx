@@ -24,9 +24,7 @@ export function Sidebar() {
       {/* Logo */}
       <div className="px-5 py-5 border-b border-border">
         <Link href="/overview" className="flex items-center gap-2.5 group">
-          <div className="w-8 h-8 rounded bg-[rgba(214,178,94,0.15)] border border-[rgba(214,178,94,0.3)] flex items-center justify-center">
-            <span className="text-gold text-[13px] font-mono font-bold">OB</span>
-          </div>
+          <img src="/icon.svg" alt="OracleBoard" className="w-8 h-8" />
           <div>
             <div className="text-[15px] font-heading font-semibold text-memo leading-none">OracleBoard</div>
             <div className="text-[11px] text-slate font-mono mt-0.5 leading-none">Investment Committee</div>
