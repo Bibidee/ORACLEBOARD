@@ -58,6 +58,19 @@ def score_to_band(score: int) -> str:
     return "WEAK"
 
 
+def same_wallet(a: str, b: str) -> bool:
+    return a.strip().lower() == b.strip().lower()
+
+
+DILIGENCE_DISCLAIMER = (
+    "This memo reflects AI validator consensus over founder-submitted, "
+    "self-reported information. Metrics, roadmap, and market claims are not "
+    "independently fact-checked against external sources. Verify the pitch "
+    "deck against pitch_deck_hash and confirm founder_wallet controls the "
+    "signing key before relying on this output as completed diligence."
+)
+
+
 class OracleBoard(gl.Contract):
     startups: TreeMap[str, str]
     evaluations: TreeMap[str, str]
@@ -66,11 +79,7 @@ class OracleBoard(gl.Contract):
     startup_ids: DynArray[str]
 
     def __init__(self) -> None:
-        self.startups = TreeMap()
-        self.evaluations = TreeMap()
-        self.round_updates = TreeMap()
-        self.rereview_results = TreeMap()
-        self.startup_ids = DynArray()
+        pass
 
     # -----------------------------------------------------------------------
     # create_startup_dossier
@@ -104,6 +113,16 @@ class OracleBoard(gl.Contract):
         assert sector.strip(), "sector must not be empty"
         assert stage.strip(), "stage must not be empty"
         assert founder_wallet.strip(), "founder_wallet must not be empty"
+        assert pitch_deck_ref.strip(), "pitch_deck_ref must not be empty"
+        assert pitch_deck_hash.strip(), "pitch_deck_hash must not be empty"
+        assert not self.startups.get(startup_id, ""), "startup_id already exists"
+
+        # Founder authorization: the dossier can only be filed by the wallet
+        # it claims as founder_wallet, so downstream re-review submissions
+        # can trust founder_wallet as the authorized identity for this startup.
+        assert same_wallet(str(gl.message.sender_address), founder_wallet), (
+            "founder_wallet must match the signing wallet submitting this dossier"
+        )
 
         dossier = {
             "startup_id": startup_id,
@@ -208,6 +227,7 @@ class OracleBoard(gl.Contract):
         round_type = dossier.get("round_type", "")
         use_of_funds = dossier.get("use_of_funds", "")
         risks = dossier.get("risk_disclosures", "")
+        pitch_deck_hash = dossier.get("pitch_deck_hash", "")
 
         prompt_text = f"""You are participating in a decentralized startup investment committee.
 Evaluate the startup based on the supplied dossier.
@@ -274,6 +294,12 @@ All score fields must be integers from 0 to 100."""
             "risk_summary, red_flags, re_review_conditions must be non-empty strings."
         )
 
+        # gl.eq_principle.prompt_non_comparative() executes the LLM itself:
+        # the callback below only supplies the prompt text. Each validator
+        # independently calls the LLM with this prompt and the equivalence
+        # principle reconciles their responses against task/criteria. The
+        # callback must NOT call gl.exec_prompt itself and must not attempt
+        # to return an already-computed answer.
         def nondet_evaluate() -> str:
             return prompt_text
 
@@ -344,6 +370,8 @@ All score fields must be integers from 0 to 100."""
             "risk_summary": str(raw_dict.get("risk_summary", "")),
             "red_flags": str(raw_dict.get("red_flags", "")),
             "re_review_conditions": str(raw_dict.get("re_review_conditions", "")),
+            "source_pitch_deck_hash": pitch_deck_hash,
+            "diligence_disclaimer": DILIGENCE_DISCLAIMER,
         }
         self.evaluations[startup_id] = to_json(evaluation)
 
@@ -370,7 +398,17 @@ All score fields must be integers from 0 to 100."""
         founder_response: str,
         requested_review_reason: str,
     ) -> None:
-        assert self.startups.get(startup_id, ""), "Startup not found"
+        raw = self.startups.get(startup_id, "")
+        assert raw, "Startup not found"
+
+        # Founder authorization: only the wallet on record for this startup
+        # may submit new evidence. Otherwise anyone could inject fake founder
+        # updates that a re-review would treat as trustworthy new evidence.
+        dossier = safe_loads(raw, {})
+        founder_wallet = dossier.get("founder_wallet", "")
+        assert founder_wallet and same_wallet(str(gl.message.sender_address), founder_wallet), (
+            "Only the founder of record may submit round updates for this startup"
+        )
 
         update = {
             "update_id": update_id,
@@ -490,6 +528,8 @@ All score fields must be integers from 0 to 100."""
             "All score fields must be integers from 0 to 100."
         )
 
+        # See start_consensus_evaluation: prompt_non_comparative calls the LLM
+        # itself using the string this callback returns as the prompt.
         def nondet_rereview() -> str:
             return prompt_text
 
@@ -563,6 +603,7 @@ All score fields must be integers from 0 to 100."""
             "risk_summary": str(raw_dict.get("risk_summary", "")),
             "red_flags": str(raw_dict.get("red_flags", "")),
             "re_review_conditions": str(raw_dict.get("re_review_conditions", "")),
+            "diligence_disclaimer": DILIGENCE_DISCLAIMER,
         }
         self.rereview_results[startup_id] = to_json(rereview_result)
 

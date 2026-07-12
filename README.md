@@ -24,10 +24,10 @@ Every action — dossier submission, consensus evaluation, round update, re-revi
 ## Contract
 
 ```
-0x3B70856d54A28fA0B7ea9B1D261406b418Ba9d21
+0x11Ac20B1fc14e6119b8b0A6de2Cc0425D558E3E8
 ```
 
-[View on GenLayer Explorer](https://explorer-studio.genlayer.com/address/0x3B70856d54A28fA0B7ea9B1D261406b418Ba9d21)
+[View on GenLayer Explorer](https://explorer-studio.genlayer.com/address/0x11Ac20B1fc14e6119b8b0A6de2Cc0425D558E3E8)
 
 ---
 
@@ -83,7 +83,26 @@ Create `.env.local`:
 ```
 NEXT_PUBLIC_GENLAYER_RPC_URL=https://studio.genlayer.com/api
 NEXT_PUBLIC_GENLAYER_CHAIN_ID=61999
-NEXT_PUBLIC_CONTRACT_ADDRESS=0x3B70856d54A28fA0B7ea9B1D261406b418Ba9d21
+NEXT_PUBLIC_CONTRACT_ADDRESS=0x11Ac20B1fc14e6119b8b0A6de2Cc0425D558E3E8
 ```
 
 Connect MetaMask to GenLayer Studionet (Chain ID 61999) to submit transactions.
+
+---
+
+## Testing the Contract
+
+`tests/test_oracleboard.py` is an integration test suite (via `genlayer-test`)
+that exercises both consensus-evaluation code paths — the initial dossier
+review and the founder-submitted round-update re-review — end to end against
+a running GenLayer node, and asserts a structurally valid memo is stored for
+each. It also asserts that only the founder wallet on record for a startup
+can submit round updates.
+
+```bash
+pip install -r requirements-test.txt
+gltest tests/test_oracleboard.py
+```
+
+Requires a running localnet/studio node (with an LLM provider configured) —
+see [Development Setup](https://docs.genlayer.com/developers/intelligent-contracts/tooling-setup).
